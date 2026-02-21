@@ -1,0 +1,266 @@
+<style>
+    .tb-map {
+        width: 100%;
+        height: 100%;
+        min-height: 400px;
+        background: #1e293b;
+        position: relative;
+        font-family: Arial, sans-serif;
+    }
+    .tb-map canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+    .tb-controls {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: rgba(0,0,0,0.8);
+        padding: 10px;
+        border-radius: 8px;
+        color: white;
+        z-index: 100;
+    }
+    .tb-controls input {
+        width: 80px;
+        margin: 5px;
+        padding: 5px;
+    }
+    .tb-controls button {
+        margin: 5px;
+        padding: 8px 15px;
+        background: #3b82f6;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+    }
+    .tb-debug {
+        position: absolute;
+        bottom: 10px;
+        right: 10px;
+        background: rgba(0,0,0,0.8);
+        padding: 10px;
+        border-radius: 8px;
+        color: white;
+        font-size: 12px;
+        z-index: 100;
+        max-width: 200px;
+    }
+</style>
+
+<div class="tb-map">
+    <canvas id="tb-canvas"></canvas>
+    <div class="tb-controls">
+        <div>
+            X: <input type="number" id="tb-x" value="400">
+            Y: <input type="number" id="tb-y" value="300">
+        </div>
+        <button id="tb-update">更新位置</button>
+        <button id="tb-test">测试模式</button>
+    </div>
+    <div class="tb-debug" id="tb-debug">
+        等待数据...
+    </div>
+</div>
+
+<script>
+(function() {
+    let canvas, ctx;
+    let robotPos = { x: 400, y: 300 };
+    let targetPos = { x: 400, y: 300 };
+    let testMode = false;
+    let testAngle = 0;
+    let lastData = null;
+
+    function init() {
+        canvas = document.getElementById('tb-canvas');
+        if (!canvas) return;
+        
+        ctx = canvas.getContext('2d');
+        
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        const updateBtn = document.getElementById('tb-update');
+        const testBtn = document.getElementById('tb-test');
+        
+        if (updateBtn) {
+            updateBtn.addEventListener('click', manualUpdate);
+        }
+        
+        if (testBtn) {
+            testBtn.addEventListener('click', toggleTest);
+        }
+        
+        animate();
+        log('初始化完成');
+    }
+
+    function resizeCanvas() {
+        const container = canvas.parentElement;
+        const dpr = window.devicePixelRatio || 1;
+        
+        canvas.width = container.clientWidth * dpr;
+        canvas.height = container.clientHeight * dpr;
+        canvas.style.width = container.clientWidth + 'px';
+        canvas.style.height = container.clientHeight + 'px';
+        
+        ctx.scale(dpr, dpr);
+    }
+
+    function draw() {
+        if (!ctx) return;
+        
+        const w = canvas.style.width ? parseFloat(canvas.style.width) : 800;
+        const h = canvas.style.height ? parseFloat(canvas.style.height) : 600;
+        
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, w, h);
+        
+        const scale = Math.min(w / 800, h / 600);
+        const offsetX = (w - 800 * scale) / 2;
+        const offsetY = (h - 600 * scale) / 2;
+        
+        ctx.save();
+        ctx.translate(offsetX, offsetY);
+        ctx.scale(scale, scale);
+        
+        ctx.fillStyle = '#166534';
+        ctx.fillRect(0, 0, 350, 250);
+        ctx.fillRect(450, 0, 350, 250);
+        ctx.fillRect(0, 350, 350, 250);
+        ctx.fillRect(450, 350, 350, 250);
+        
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(0, 250, 800, 100);
+        ctx.fillRect(350, 0, 100, 600);
+        
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 10]);
+        ctx.beginPath();
+        ctx.moveTo(100, 100);
+        ctx.lineTo(700, 100);
+        ctx.lineTo(700, 500);
+        ctx.lineTo(100, 500);
+        ctx.lineTo(100, 100);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        
+        ctx.fillStyle = 'rgba(59, 130, 246, 0.2)';
+        ctx.beginPath();
+        ctx.arc(robotPos.x, robotPos.y, 100, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.strokeStyle = '#3b82f6';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(robotPos.x, robotPos.y, 100, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.4)';
+        ctx.beginPath();
+        ctx.arc(robotPos.x, robotPos.y, 30, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.arc(robotPos.x, robotPos.y, 15, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(robotPos.x, robotPos.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.restore();
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        
+        if (testMode) {
+            testAngle += 0.02;
+            targetPos.x = 400 + Math.cos(testAngle) * 200;
+            targetPos.y = 300 + Math.sin(testAngle) * 150;
+        }
+        
+        const lerp = 0.1;
+        robotPos.x += (targetPos.x - robotPos.x) * lerp;
+        robotPos.y += (targetPos.y - robotPos.y) * lerp;
+        
+        draw();
+    }
+
+    function updatePosition(x, y) {
+        targetPos.x = Math.max(20, Math.min(780, x));
+        targetPos.y = Math.max(20, Math.min(580, y));
+        log('更新位置: x=' + Math.round(x) + ', y=' + Math.round(y));
+    }
+
+    function manualUpdate() {
+        const xInput = document.getElementById('tb-x');
+        const yInput = document.getElementById('tb-y');
+        if (xInput && yInput) {
+            updatePosition(parseFloat(xInput.value) || 400, parseFloat(yInput.value) || 300);
+        }
+    }
+
+    function toggleTest() {
+        testMode = !testMode;
+        const btn = document.getElementById('tb-test');
+        if (testMode) {
+            if (btn) btn.textContent = '停止测试';
+            log('测试模式开启');
+        } else {
+            if (btn) btn.textContent = '测试模式';
+            log('测试模式关闭');
+        }
+    }
+
+    function log(msg) {
+        const debug = document.getElementById('tb-debug');
+        if (debug) {
+            const time = new Date().toLocaleTimeString();
+            debug.innerHTML = '[' + time + '] ' + msg;
+        }
+        console.log('[Map]', msg);
+    }
+
+    window.setRobotPosition = function(x, y) {
+        updatePosition(x, y);
+    };
+
+    window.updateFromData = function(data) {
+        log('收到数据: ' + JSON.stringify(data));
+        lastData = data;
+        
+        if (data) {
+            if (typeof data.x === 'number' && typeof data.y === 'number') {
+                updatePosition(data.x, data.y);
+            } else if (data.index && Array.isArray(data.index) && data.index.length >= 2) {
+                updatePosition(data.index[0], data.index[1]);
+            }
+        }
+    };
+
+    if (typeof self !== 'undefined' && self.ctx && self.ctx.$scope) {
+        self.ctx.$scope.$watch('data', function(newData) {
+            if (newData) {
+                window.updateFromData(newData);
+            }
+        }, true);
+        log('ThingsBoard scope绑定成功');
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        setTimeout(init, 100);
+    }
+})();
+</script>
